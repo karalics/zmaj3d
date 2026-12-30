@@ -602,7 +602,7 @@ window.ZmajWorld3D = (() => {
       cx.fillStyle = '#f3e6cc';
       cx.font = 'bold 28px Georgia, serif';
       cx.textAlign = 'center';
-      cx.fillText('ЖМАЈ · ZEMUN', w / 2, 41);
+      cx.fillText('ЗМАЈ · ZEMUN', w / 2, 41);
     });
     const sgn = new GL.MeshBuilder();
     sgn.quad([-7.2, 10.2, 7.7], [7.2, 10.2, 7.7], [7.2, 13.8, 7.7], [-7.2, 13.8, 7.7], [1, 1, 1, 1]);

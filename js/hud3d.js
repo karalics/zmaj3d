@@ -327,7 +327,7 @@ window.ZmajHud3D = (() => {
       ctx.fillStyle = '#161616';
       ctx.font = 'bold 10px Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillText('ФАЈЗИР ФН · ЖМАЈ ЗЕМУН', cx, h - 9);
+      ctx.fillText('ФАЈЗИР ФН · ЗМАЈ ЗЕМУН', cx, h - 9);
 
       if (player.overdriveTimer > 0) {
         ctx.fillStyle = Math.sin(time * 18) > 0 ? '#ffe17d' : '#d4882a';
