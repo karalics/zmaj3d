@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ZMAJ FIZIR 3D — Cockpit-Luftkampf über Belgrad &amp; Zemun</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game-container">
+    <!-- 3D WebGL Scene -->
+    <canvas id="gl-canvas" aria-label="3D WebGL Cockpit Ansicht"></canvas>
+    <!-- Crisp 2D Cockpit Instruments, Gunsight, 3D Target Boxes & Radar -->
+    <canvas id="hud-canvas" aria-hidden="true"></canvas>
+
+    <!-- DOM Tactical HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="hud-panel hud-left">
+          <div class="hud-plane-header">
+            <span class="roundel-mini" aria-hidden="true"></span>
+            <div>
+              <div id="hud-plane-name" class="hud-label">ZMAJ FIZIR FN</div>
+              <div id="hud-view-label" class="hud-sub">COCKPIT-SICHT [C]</div>
+            </div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label-row">
+              <span>RUMPF</span>
+              <span id="hud-hp-text">110 / 110</span>
+            </div>
+            <div class="meter-track">
+              <div id="hud-hp-bar" class="meter-fill meter-hp" style="width: 100%"></div>
+            </div>
+          </div>
+          <div class="maneuver-row">
+            <div id="hud-roll-badge" class="maneuver-badge ready">
+              <span class="maneuver-key">SHIFT</span>
+              <span class="maneuver-name">Fassrolle</span>
+              <div class="maneuver-cd-track"><div id="hud-roll-cd" class="maneuver-cd-fill"></div></div>
+            </div>
+            <div id="hud-loop-badge" class="maneuver-badge ready">
+              <span class="maneuver-key">E</span>
+              <span class="maneuver-name">Looping</span>
+              <div class="maneuver-cd-track"><div id="hud-loop-cd" class="maneuver-cd-fill"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <div class="wave-plaque">
+            <span id="hud-wave-label">WELLE 1</span>
+            <span class="plaque-dot">◆</span>
+            <span id="hud-wave-title">Aufklärung an der Save</span>
+          </div>
+          <div id="hud-radio-box" class="radio-box">
+            <span class="radio-tag">FUNK</span>
+            <span id="hud-radio-text">Bodenstation Bežanija bereit.</span>
+          </div>
+        </div>
+
+        <div class="hud-panel hud-right">
+          <div class="hud-score-row">
+            <div>
+              <div class="hud-sub">PUNKTE</div>
+              <div id="hud-score" class="hud-score-val">0</div>
+            </div>
+            <div id="hud-combo-wrap" class="combo-badge hidden">
+              <div class="hud-sub">SERIE</div>
+              <div id="hud-combo" class="hud-combo-val">x2</div>
+            </div>
+            <div class="hud-actions">
+              <button id="btn-cam" class="icon-btn" title="Kamera wechseln (C)" aria-label="Kamera wechseln">🎥</button>
+              <button id="btn-mute" class="icon-btn" title="Ton umschalten (M)" aria-label="Ton umschalten">🔊</button>
+              <button id="btn-pause" class="icon-btn" title="Pause (P / Esc)" aria-label="Pause">❚❚</button>
+            </div>
+          </div>
+          <div class="bar-group">
+            <div class="bar-label-row">
+              <span>BELGRAD &amp; ZEMUN</span>
+              <span id="hud-city-text">100%</span>
+            </div>
+            <div class="meter-track">
+              <div id="hud-city-bar" class="meter-fill meter-city" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Boss health bar -->
+      <div id="hud-boss-wrap" class="boss-wrap hidden">
+        <div class="boss-title">
+          <span>⚠ FEINDLICHES ASS IM ANFLUG</span>
+          <span id="hud-boss-name">ROTER DOPPELDECKER</span>
+        </div>
+        <div class="boss-track">
+          <div id="hud-boss-bar" class="boss-fill" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- Center wave announcement -->
+      <div id="hud-announcement" class="announcement hidden">
+        <div id="announce-kicker" class="announce-kicker">EINSATZBEFEHL</div>
+        <div id="announce-title" class="announce-title">WELLE 1</div>
+        <div id="announce-sub" class="announce-sub">Aufklärung über der Save abfangen</div>
+      </div>
+
+      <!-- Compact controls strip above cockpit dashboard -->
+      <div id="hud-controls-hint" class="controls-hint">
+        <span><b>W/S</b> oder <b>↑/↓</b> Steigen/Sinken</span>
+        <span><b>A/D</b> oder <b>←/→</b> Kurve</span>
+        <span><b>LEER</b> MG</span>
+        <span><b>SHIFT</b> Fassrolle</span>
+        <span><b>E</b> Looping</span>
+        <span><b>C</b> Kamera</span>
+      </div>
+    </div>
+
+    <!-- WEBGL FALLBACK ERROR -->
+    <div id="webgl-error" class="overlay-screen hidden">
+      <div class="modal-card">
+        <div class="modal-kicker">WEBGL NICHT VERFÜGBAR</div>
+        <h2 class="modal-title">3D-Grafik erforderlich</h2>
+        <p class="modal-desc">Bitte aktiviere Hardwarebeschleunigung bzw. WebGL in deinem Browser oder nutze die 2D-Version im Verzeichnis <code>zmaj</code>.</p>
+      </div>
+    </div>
+
+    <!-- TITLE & 3D HANGAR SCREEN -->
+    <div id="screen-menu" class="overlay-screen">
+      <div class="hangar-card">
+        <header class="hangar-header">
+          <div class="factory-stamp">
+            <svg class="zmaj-emblem" viewBox="0 0 64 40" aria-hidden="true">
+              <path d="M10 14 L54 10 L54 15 L10 19 Z" fill="#d4a853"/>
+              <path d="M14 25 L50 22 L50 26 L14 29 Z" fill="#d4a853"/>
+              <path d="M19 16 L22 26 M43 12 L41 23" stroke="#f2e4c9" stroke-width="2"/>
+              <path d="M8 20 C18 16 42 17 55 19 L58 21 L54 23 C40 23 18 23 9 23 Z" fill="#f2e4c9"/>
+              <rect x="11" y="16" width="4" height="10" rx="1" fill="#b8292f"/>
+              <circle cx="31" cy="19" r="4.5" fill="#1f3b5c" stroke="#f2e4c9" stroke-width="1"/>
+              <circle cx="31" cy="19" r="2.3" fill="#f2e4c9"/>
+              <circle cx="31" cy="19" r="1" fill="#b8292f"/>
+            </svg>
+            <div class="stamp-text">
+              <div>ФАБРИКА АЕРОПЛАНА И ХИДРОАВИОНА „ЖМАЈ“ · ЗЕМУН</div>
+              <div class="stamp-sub">3D COCKPIT-EDITION · БЕОГРАД · KRALJEVINA SHS</div>
+            </div>
+          </div>
+          <h1 class="game-title">ZMAJ FIZIR 3D</h1>
+          <p class="game-subtitle">Cockpit-Luftkampf im Doppeldecker über Belgrad, Save &amp; Donau</p>
+        </header>
+
+        <section class="hangar-body">
+          <div class="hangar-section">
+            <div class="section-title">
+              <span>1 · DOPPELDECKER WÄHLEN (3D-HANGAR ZEMUN)</span>
+              <span id="menu-highscore" class="highscore-pill">FLUGBUCH-REKORD: 0</span>
+            </div>
+            <div id="aircraft-cards" class="aircraft-grid"></div>
+          </div>
+
+          <div class="hangar-section hangar-controls-row">
+            <div class="controls-box">
+              <div class="section-title">2 · COCKPIT-STEUERUNG</div>
+              <div class="key-grid">
+                <div class="key-item"><kbd>W S</kbd> / <kbd>↑ ↓</kbd> <span>Steigen &amp; Sinken</span></div>
+                <div class="key-item"><kbd>A D</kbd> / <kbd>← →</kbd> <span>Rollen &amp; Kurvenflug</span></div>
+                <div class="key-item"><kbd>LEERTASTE</kbd> <span>Zwillings-MG (Darne 7,92 mm)</span></div>
+                <div class="key-item"><kbd>SHIFT</kbd> <span>3D-Fassrolle · <kbd>E</kbd> 3D-Looping</span></div>
+                <div class="key-item"><kbd>C</kbd> <span>Ansicht: Cockpit / Weit / Außen</span></div>
+              </div>
+            </div>
+            <div class="options-box">
+              <div class="section-title">3 · FLUG-OPTIONEN</div>
+              <div class="toggle-group">
+                <button id="btn-control-mode" class="option-toggle active">Tastatur</button>
+                <button id="btn-sound-toggle" class="option-toggle active">Sound: An</button>
+                <button id="btn-invert-pitch" class="option-toggle">Hochziehen: Normal</button>
+              </div>
+              <p id="control-mode-desc" class="mode-desc">
+                Fliege direkt aus dem offenen Cockpit des <b>Zmaj Fizir FN</b> mit analogen Instrumenten, Propeller &amp; Stielen!
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <footer class="hangar-footer">
+          <button id="btn-start" class="primary-btn">
+            <span class="btn-emblem">✦</span>
+            <span>IM COCKPIT ABHEBEN</span>
+            <span class="btn-emblem">✦</span>
+          </button>
+          <div class="footer-note">Verteidige den 3D-Luftraum über Kalemegdan, Zemun &amp; dem Flugplatz Bežanija.</div>
+        </footer>
+      </div>
+    </div>
+
+    <!-- PAUSE OVERLAY -->
+    <div id="screen-pause" class="overlay-screen hidden">
+      <div class="modal-card pause-card">
+        <div class="modal-kicker">3D-FLUG PAUSE</div>
+        <h2 class="modal-title">Motor im Leerlauf</h2>
+        <p class="modal-desc">Dein Zmaj Fizir FN hält Kurs über der Save.</p>
+        <div class="pause-buttons">
+          <button id="btn-resume" class="primary-btn">WEITERFLIEGEN</button>
+          <button id="btn-pause-cam" class="secondary-btn">Kamera: Cockpit</button>
+          <button id="btn-pause-sound" class="secondary-btn">Ton: An</button>
+          <button id="btn-pause-menu" class="secondary-btn">ZUM HANGAR</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME OVER / AFTER-ACTION REPORT -->
+    <div id="screen-gameover" class="overlay-screen hidden">
+      <div class="modal-card report-card">
+        <div id="report-kicker" class="modal-kicker">EINSATZBERICHT · FLUGBUCH BEŽANIJA</div>
+        <h2 id="report-title" class="modal-title">Abgeschossen über Belgrad</h2>
+        <div id="report-rank" class="rank-banner">DIENSTGRAD: FLUGKADETT</div>
+
+        <div class="report-stats">
+          <div class="stat-cell">
+            <div class="stat-label">PUNKTE</div>
+            <div id="rep-score" class="stat-val">0</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">WELLE</div>
+            <div id="rep-wave" class="stat-val">1</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">ABSCHÜSSE</div>
+            <div id="rep-kills" class="stat-val">0</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">BESTE SERIE</div>
+            <div id="rep-combo" class="stat-val">x1</div>
+          </div>
+        </div>
+
+        <div id="report-summary" class="report-summary">Ausweichrollen: 0 · Belgrad: 100%</div>
+        <div id="report-record-badge" class="record-badge hidden">★ NEUER FLUGBUCH-REKORD ★</div>
+
+        <div class="report-actions">
+          <button id="btn-restart" class="primary-btn">ERNEUT ABHEBEN</button>
+          <button id="btn-gameover-menu" class="secondary-btn">ZUM HANGAR</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="js/config.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/gl3d.js"></script>
+  <script defer src="js/world3d.js"></script>
+  <script defer src="js/hud3d.js"></script>
+  <script defer src="js/game3d.js"></script>
+</body>
+</html>
