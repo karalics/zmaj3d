@@ -1137,7 +1137,12 @@
     if (state.mode === 'playing') {
       if (state.waveCooldown > 0) {
         state.waveCooldown -= dt;
-        if (state.waveCooldown <= 0) startWave(state.wave + 1);
+        if (state.waveCooldown <= 0) {
+          state.waveCooldown = 0;
+          startWave(state.wave + 1);
+        }
+      } else if (state.waveClearedThisTick) {
+        startWave(state.wave + 1);
       } else if (state.waveQueue.length > 0) {
         state.spawnTimer -= dt;
         if (state.spawnTimer <= 0) {
@@ -1148,7 +1153,7 @@
           else if (nextType === 'ace') showRadio(I18N.t('combat.radioAceSpawn'), 3.8);
           state.spawnTimer = state.waveDef.spawnInterval * (0.85 + Math.random() * 0.3);
         }
-      } else if (state.enemies.length === 0 && state.waveCooldown <= 0) {
+      } else if (state.enemies.length === 0) {
         completeWave();
       }
     }
