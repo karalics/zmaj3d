@@ -1,4 +1,5 @@
 (() => {
+  const I18N = window.Zmaj3DI18N;
   const CFG = window.ZMAJ3D_CONFIG;
   const Audio = window.Zmaj3DAudio;
   const GL = window.ZmajGL3D;
@@ -80,6 +81,7 @@
   // ===================== INIT WEBGL 3D RENDERER =====================
   const renderer = new GL.Renderer3D(glCanvas);
   if (!renderer.ok) {
+    I18N.applyDom(document);
     webglErrorEl.classList.remove('hidden');
     screenMenu.classList.add('hidden');
     return;
@@ -108,19 +110,10 @@
 
   // ===================== GAME STATE =====================
   const VIEW_MODES = ['cockpit', 'wide', 'chase'];
-  const VIEW_LABELS = {
-    cockpit: 'COCKPIT-SICHT [C]',
-    wide: 'WEIT-COCKPIT [C]',
-    chase: 'AUSSENANSICHT [C]'
-  };
-  const VIEW_SHORT = {
-    cockpit: 'Cockpit',
-    wide: 'Weit-Cockpit',
-    chase: 'Außenansicht'
-  };
 
   const state = {
     mode: 'menu',
+    lang: I18N.getLang(),
     selectedAircraftIndex: 0,
     controlMode: 'keyboard', // 'keyboard' | 'mouse'
     invertPitch: false,
@@ -156,6 +149,12 @@
     cityIntegrity: CFG.WORLD.initialCityIntegrity,
     radioTimer: 0,
     announceTimer: 0,
+    lastRadioKey: 'hudRadioDefault',
+    lastRadioParams: null,
+    lastRadioRaw: null,
+    lastAnnounceKey: null,
+    lastAnnounceParams: null,
+    lastAnnounceRaw: null,
     playTime: 0,
     damageFlash: 0,
     dodgeFlash: 0,
@@ -164,9 +163,8 @@
     deathReason: 'player',
     lastDodgeAwardTime: -10,
 
-    // Menu showcase hero plane
     menuPlane: {
-      pos: [0, 74, -10],
+      pos: [0, 66, -10],
       yaw: 0.4,
       pitch: 0.04,
       roll: 0.22
@@ -179,10 +177,11 @@
   let wantLoopQueued = false;
   const mouse = { x: W * 0.5, y: H * 0.5, leftDown: false, active: false };
 
-  // ===================== UI HELPERS =====================
+  // ===================== UI & I18N HELPERS =====================
   function renderAircraftCards() {
     aircraftCardsEl.innerHTML = '';
     CFG.AIRCRAFT.forEach((ac, idx) => {
+      const loc = I18N.t(`aircraft.${ac.id}`);
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'aircraft-card' + (idx === state.selectedAircraftIndex ? ' selected' : '');
@@ -192,14 +191,14 @@
       card.innerHTML = `
         <div class="ac-header">
           <span class="ac-name">${ac.name}</span>
-          <span class="ac-tag">${ac.tag}</span>
+          <span class="ac-tag">${loc.tag}</span>
         </div>
-        <div class="ac-desc">${ac.desc}</div>
+        <div class="ac-desc">${loc.desc}</div>
         <div class="ac-stats">
-          <div class="ac-stat-row"><span>Tempo</span><div class="ac-pips">${renderPips(ac.stats.speed)}</div></div>
-          <div class="ac-stat-row"><span>Wendigkeit</span><div class="ac-pips">${renderPips(ac.stats.agility)}</div></div>
-          <div class="ac-stat-row"><span>Panzerung</span><div class="ac-pips">${renderPips(ac.stats.armor)}</div></div>
-          <div class="ac-stat-row"><span>Feuerkraft</span><div class="ac-pips">${renderPips(ac.stats.firepower)}</div></div>
+          <div class="ac-stat-row"><span>${I18N.t('statSpeed')}</span><div class="ac-pips">${renderPips(ac.stats.speed)}</div></div>
+          <div class="ac-stat-row"><span>${I18N.t('statAgility')}</span><div class="ac-pips">${renderPips(ac.stats.agility)}</div></div>
+          <div class="ac-stat-row"><span>${I18N.t('statArmor')}</span><div class="ac-pips">${renderPips(ac.stats.armor)}</div></div>
+          <div class='ac-stat-row"><span>${I18N.t('statFirepower')}</span><div class="ac-pips">${renderPips(ac.stats.firepower)}</div></div>
         </div>
       `;
       card.addEventListener('click', () => {
@@ -211,20 +210,29 @@
       });
       aircraftCardsEl.appendChild(card);
     });
-    menuHighscoreEl.textContent = `FLUGBUCH-REKORD: ${state.highscore.toLocaleString('de-DE')}`;
+    menuHighscoreEl.textContent = I18N.t('highscoreLabel', {
+      score: state.highscore.toLocaleString(I18N.getLocale())
+    });
   }
 
   function updateSoundButtons() {
     const m = Audio.isMuted();
     btnMute.textContent = m ? '🔇' : '🔊';
-    btnSoundToggle.textContent = m ? 'Sound: Aus' : 'Sound: An';
+    btnSoundToggle.textContent = m ? I18N.t('soundOff') : I18N.t('soundOn');
     btnSoundToggle.classList.toggle('active', !m);
-    btnPauseSound.textContent = m ? 'Ton: Aus' : 'Ton: An';
+    btnPauseSound.textContent = m ? I18N.t('soundPauseOff') : I18N.t('soundPauseOn');
+  }
+
+  function updatePitchButton() {
+    btnInvertPitch.textContent = state.invertPitch ? I18N.t('pitchInverted') : I18N.t('pitchNormal');
+    btnInvertPitch.classList.toggle('active', state.invertPitch);
   }
 
   function updateViewLabels() {
-    hudViewLabel.textContent = VIEW_LABELS[state.camMode];
-    btnPauseCam.textContent = `Kamera: ${VIEW_SHORT[state.camMode]}`;
+    const labels = I18N.t('viewLabels');
+    const shorts = I18N.t('viewShort');
+    hudViewLabel.textContent = labels[state.camMode];
+    btnPauseCam.textContent = I18N.t('btnPauseCam', { view: shorts[state.camMode] });
   }
 
   function cycleCameraMode() {
@@ -234,18 +242,70 @@
     updateViewLabels();
   }
 
-  function setControlMode(mode) {
-    state.controlMode = mode;
-    if (mode === 'keyboard') {
-      btnControlMode.textContent = 'Tastatur';
-      controlModeDesc.innerHTML = 'Fliege direkt aus dem offenen Cockpit des <b>Zmaj Fizir FN</b> mit <b>WASD</b> / <b>Pfeiltasten</b>, <b>Leertaste</b> feuert.';
+  function updateControlModeUI() {
+    if (state.controlMode === 'keyboard') {
+      btnControlMode.textContent = I18N.t('optKeyboard');
+      controlModeDesc.innerHTML = I18N.t('kbDesc');
+      hudControlsHint.innerHTML = I18N.t('hintKb');
     } else {
-      btnControlMode.textContent = 'Maus + Tastatur';
-      controlModeDesc.innerHTML = 'Bewege die <b>Maus</b> wie einen Steuerknüppel, <b>Linksklick</b> feuert die MGs, <b>Rechtsklick</b> macht eine Fassrolle.';
+      btnControlMode.textContent = I18N.t('optMouse');
+      controlModeDesc.innerHTML = I18N.t('mouseDesc');
+      hudControlsHint.innerHTML = I18N.t('hintMouse');
     }
   }
 
-  function showRadio(text, duration = 4.8) {
+  function setControlMode(mode) {
+    state.controlMode = mode;
+    updateControlModeUI();
+  }
+
+  function refreshLanguageUI() {
+    I18N.applyDom(document);
+    renderAircraftCards();
+    updateSoundButtons();
+    updatePitchButton();
+    updateViewLabels();
+    updateControlModeUI();
+
+    if (state.player) {
+      hudWaveLabel.textContent = I18N.t('hudWave', { n: state.wave });
+      hudWaveTitle.textContent = state.waveDef.title;
+      if (state.radioTimer > 0) {
+        const rt = state.lastRadioKey
+          ? I18N.t(state.lastRadioKey, state.lastRadioParams)
+          : (state.lastRadioRaw || I18N.t('hudRadioDefault'));
+        hudRadioText.textContent = rt;
+      } else {
+        hudRadioText.textContent = I18N.t('hudRadioDefault');
+      }
+      if (state.announceTimer > 0 && !hudAnnouncement.classList.contains('hidden')) {
+        if (state.lastAnnounceKey) {
+          announceKicker.textContent = I18N.t(state.lastAnnounceKey.kicker, state.lastAnnounceParams);
+          announceTitle.textContent = state.lastAnnounceKey.isWaveTitle
+            ? state.waveDef.title.toUpperCase()
+            : I18N.t(state.lastAnnounceKey.title, state.lastAnnounceParams);
+          announceSub.textContent = state.lastAnnounceKey.isWaveSub
+            ? state.waveDef.subtitle
+            : I18N.t(state.lastAnnounceKey.sub, state.lastAnnounceParams);
+        } else if (state.lastAnnounceRaw) {
+          announceKicker.textContent = state.lastAnnounceRaw.kicker;
+          announceTitle.textContent = state.lastAnnounceRaw.title;
+          announceSub.textContent = state.lastAnnounceRaw.sub;
+        }
+      }
+      if (state.mode === 'gameover') {
+        renderGameOverText();
+      } else {
+        updateHUD();
+      }
+    }
+  }
+
+  function showRadio(textOrKey, duration = 4.8, isKey = false, params = null) {
+    const text = isKey ? I18N.t(textOrKey, params) : textOrKey;
+    state.lastRadioKey = isKey ? textOrKey : null;
+    state.lastRadioParams = params;
+    state.lastRadioRaw = isKey ? null : text;
     hudRadioText.textContent = text;
     hudRadioBox.classList.add('flash');
     state.radioTimer = duration;
@@ -253,6 +313,8 @@
   }
 
   function showAnnouncement(kicker, title, sub, duration = 2.6) {
+    state.lastAnnounceKey = null;
+    state.lastAnnounceRaw = { kicker, title, sub };
     announceKicker.textContent = kicker;
     announceTitle.textContent = title;
     announceSub.textContent = sub;
@@ -276,7 +338,7 @@
     return {
       spec,
       pos: [0, 66, 175],
-      yaw: 0,          // facing North (-Z) straight across Sava-Danube toward Kalemegdan & Zemun!
+      yaw: 0,
       pitch: 0.01,
       roll: 0,
       speed: spec.cruiseSpeed,
@@ -368,7 +430,6 @@
     const base = CFG.ENEMY_TYPES[type];
     const diffScale = 1 + Math.min(0.45, (waveNum - 1) * 0.06);
 
-  // Spawn gracefully ahead/around player within visible engagement airspace!
     const spawnAhead = type === 'bomber' || state.enemies.length === 0;
     const ang = player.yaw + (spawnAhead ? (Math.random() - 0.5) * 0.9 : (Math.random() - 0.5) * 1.9);
     const dist = type === 'bomber' ? 195 + Math.random() * 45 : 145 + Math.random() * 65;
@@ -376,7 +437,6 @@
     const posZ = clamp(player.pos[2] - Math.cos(ang) * dist, -320, 320);
     const posY = clamp(type === 'bomber' ? 86 + Math.random() * 28 : player.pos[1] + 6 + (Math.random() - 0.5) * 36, 48, 165);
 
-    // Face roughly toward center / Belgrade
     const toCenterYaw = Math.atan2(posX, posZ);
 
     const maxHp = Math.round(base.maxHp * (type === 'ace' ? (1 + (waveNum - 4) * 0.11) : diffScale));
@@ -410,7 +470,6 @@
 
   function fireEnemyBullet3D(enemy, player, waveNum) {
     const fwd = Vec3.normalize(Vec3.sub(player.pos, enemy.pos));
-    // Slight fair inaccuracy so player can dodge in 3D!
     const spread = enemy.type === 'ace' ? 0.065 : 0.085;
     const dir = Vec3.normalize([
       fwd[0] + (Math.random() - 0.5) * spread,
@@ -442,12 +501,10 @@
     let desiredDir = [0, 0, -1];
     let targetSpeed = e.speed;
 
-    // Soft airspace leash around Belgrade & Zemun so fights stay dramatic & close
     const distFromCenter = Math.hypot(e.pos[0], e.pos[2]);
     if (distFromCenter > 345) {
       desiredDir = Vec3.normalize([-e.pos[0] + (Math.random() - 0.5) * 30, 0, -e.pos[2] + (Math.random() - 0.5) * 30]);
     } else if (e.type === 'bomber') {
-      // Bombers circle Belgrade / Zemun / Bežanija and drop bombs onto landmarks!
       const fwd = GL.getForwardVec(e.yaw, 0);
       desiredDir = Vec3.normalize([fwd[0], Math.sin(e.phase * 0.6) * 0.08, fwd[2]]);
       if (e.bombsLeft > 0) {
@@ -460,36 +517,30 @@
             vel: [e.vel[0] * 0.35, -6, e.vel[2] * 0.35],
             life: 5.0
           });
-          showRadio('„Achtung! Bomber wirft Bomben auf Belgrad ab — abfangen!“', 3.4);
+          showRadio(I18N.t('combat.radioBomberDrop'), 3.4);
         }
       }
-      // Gentle bank turn around the airspace
       if (distFromCenter > 145) {
         const turnToCenter = Vec3.normalize([-e.pos[0], 0, -e.pos[2]]);
         desiredDir = Vec3.normalize(Vec3.lerp(desiredDir, turnToCenter, 0.35));
       }
     } else {
-      // Dogfight AI for Recon, Fighter, Ace!
       if (e.evadeTimer > 0) {
-        // Sharp climbing/banking break turn when damaged
         const side = Math.sin(e.phase * 2.2) >= 0 ? 1 : -1;
         const fwd = GL.getForwardVec(e.yaw + side * 1.15, e.pitch + 0.25);
         desiredDir = fwd;
         targetSpeed = e.speed * 1.15;
       } else if (e.type === 'recon') {
-        // Wide patrolling arcs that cross in front of the player
         const weave = Math.sin(e.phase) * 0.38;
         const fwd = GL.getForwardVec(e.yaw + weave * 0.45, Math.cos(e.phase * 0.7) * 0.16);
         desiredDir = Vec3.normalize(Vec3.lerp(fwd, toPlayerDir, distToPlayer < 140 ? 0.28 : 0.14));
       } else if (e.type === 'fighter') {
-        // Aggressive pursuit with lateral jinking
         const right = GL.getRightVec(e.yaw);
         const jink = Vec3.scale(right, Math.sin(e.phase * 1.6) * 16);
         const targetPt = Vec3.add(player.pos, jink);
         desiredDir = Vec3.normalize(Vec3.sub(targetPt, e.pos));
         if (distToPlayer < 42) e.evadeTimer = 0.65;
       } else if (e.type === 'ace') {
-        // Elite Ace: aggressive corkscrew pursuit!
         const right = GL.getRightVec(e.yaw);
         const weave = Vec3.add(Vec3.scale(right, Math.sin(e.phase * 1.9) * 22), [0, Math.cos(e.phase * 1.4) * 14, 0]);
         desiredDir = Vec3.normalize(Vec3.sub(Vec3.add(player.pos, weave), e.pos));
@@ -497,13 +548,11 @@
       }
     }
 
-    // Keep inside safe altitude ceiling & above ground
     const groundY = World3D.terrainHeight(e.pos[0], e.pos[2]) + 24;
     if (e.pos[1] < Math.max(32, groundY)) desiredDir[1] = Math.max(desiredDir[1], 0.45);
     if (e.pos[1] > CFG.WORLD.maxAltitude - 18) desiredDir[1] = Math.min(desiredDir[1], -0.4);
     desiredDir = Vec3.normalize(desiredDir);
 
-    // Smoothly steer yaw, pitch & roll toward desiredDir
     const targetYaw = Math.atan2(-desiredDir[0], -desiredDir[2]);
     const targetPitch = clamp(Math.asin(clamp(desiredDir[1], -0.85, 0.85)), -0.62, 0.62);
 
@@ -519,7 +568,6 @@
     e.pos = Vec3.add(e.pos, Vec3.scale(e.vel, dt));
     e.pos[1] = clamp(e.pos[1], 20, CFG.WORLD.maxAltitude + 10);
 
-    // Fire aimed MG bursts when roughly facing player in 3D!
     const curFwd = GL.getForwardVec(e.yaw, e.pitch);
     const alignment = Vec3.dot(curFwd, toPlayerDir);
     if (e.burstLeft > 0) {
@@ -534,7 +582,6 @@
       e.fireCooldown = e.spec.fireInterval * (0.85 + Math.random() * 0.3);
     }
 
-    // Smoke trail when damaged
     e.smokeTimer -= dt;
     const hpRatio = e.hp / e.maxHp;
     if (e.smokeTimer <= 0 && (hpRatio < 0.55 || e.type === 'ace')) {
@@ -583,6 +630,12 @@
     state.greenFlash = 0;
     state.deathTimer = 0;
     state.lastDodgeAwardTime = -10;
+    state.lastRadioKey = 'hudRadioDefault';
+    state.lastRadioParams = null;
+    state.lastRadioRaw = I18N.t('hudRadioDefault');
+    state.lastAnnounceKey = null;
+    state.lastAnnounceParams = null;
+    state.lastAnnounceRaw = null;
 
     hudPlaneName.textContent = spec.name.toUpperCase();
     updateViewLabels();
@@ -608,10 +661,20 @@
     state.waveCooldown = 0;
     state.waveClearedThisTick = false;
 
-    hudWaveLabel.textContent = `WELLE ${waveNum}`;
+    hudWaveLabel.textContent = I18N.t('hudWave', { n: waveNum });
     hudWaveTitle.textContent = def.title;
-    showAnnouncement(`3D-EINSATZ ÜBER BELGRAD · WELLE ${waveNum}`, def.title.toUpperCase(), def.subtitle, 2.6);
-    showRadio(def.radio, 5.0);
+    state.lastAnnounceKey = { kicker: 'combat.waveMission', isWaveTitle: true, isWaveSub: true };
+    state.lastAnnounceParams = { n: waveNum };
+    state.lastAnnounceRaw = null;
+    announceKicker.textContent = I18N.t('combat.waveMission', { n: waveNum });
+    announceTitle.textContent = def.title.toUpperCase();
+    announceSub.textContent = def.subtitle;
+    hudAnnouncement.classList.remove('hidden');
+    state.announceTimer = 2.6;
+    const radioKey = waveNum <= 4
+      ? `waves.${waveNum}.radio`
+      : (waveNum % 3 === 1 ? 'waves.endlessAce.radio' : 'waves.endlessNormal.radio');
+    showRadio(radioKey, 5.0, true, { n: waveNum });
   }
 
   function completeWave() {
@@ -628,10 +691,17 @@
       dropPos[1] = clamp(dropPos[1] + 6, 38, 140);
       const pickType = p.hp < p.maxHp * 0.72 ? 'repair' : (state.cityIntegrity < 72 ? 'city' : 'overdrive');
       state.pickups.push({ pos: dropPos, type: pickType, phase: Math.random() * 6, life: 18 });
-      addFloatingText(p.pos, `WELLE GESICHERT +${waveBonus}`, '#f2cd77', true);
+      addFloatingText(p.pos, I18N.t('combat.waveClearedFloat', { pts: waveBonus }), '#f2cd77', true);
     }
-    showAnnouncement('LUFTRAUM GESICHERT', `WELLE ${state.wave} GESICHERT`, `Reparatur-Bonus +${waveBonus} Punkte`, 2.4);
-    showRadio('„Ausgezeichnet geflogen, Zmaj-01! Kiste voraus — bereit machen für die nächste Welle!“', 3.8);
+    state.lastAnnounceKey = { kicker: 'combat.waveClearedTag', title: 'combat.waveClearedTitle', sub: 'combat.waveClearedSub' };
+    state.lastAnnounceParams = { n: state.wave, pts: waveBonus };
+    state.lastAnnounceRaw = null;
+    announceKicker.textContent = I18N.t('combat.waveClearedTag');
+    announceTitle.textContent = I18N.t('combat.waveClearedTitle', { n: state.wave });
+    announceSub.textContent = I18N.t('combat.waveClearedSub', { pts: waveBonus });
+    hudAnnouncement.classList.remove('hidden');
+    state.announceTimer = 2.4;
+    showRadio('combat.radioWaveCleared', 3.8, true);
     state.waveCooldown = 2.6;
   }
 
@@ -655,11 +725,38 @@
     hud.classList.add('hidden');
     screenMenu.classList.remove('hidden');
     Audio.stopEngine();
-    menuHighscoreEl.textContent = `FLUGBUCH-REKORD: ${state.highscore.toLocaleString('de-DE')}`;
+    menuHighscoreEl.textContent = I18N.t('highscoreLabel', {
+      score: state.highscore.toLocaleString(I18N.getLocale())
+    });
+  }
+
+  function renderGameOverText() {
+    const loc = I18N.getLocale();
+    if (state.deathReason === 'city') {
+      reportKicker.textContent = I18N.t('reportKickerCity');
+      reportTitle.textContent = I18N.t('reportTitleCity');
+    } else {
+      reportKicker.textContent = I18N.t('reportKickerPlayer');
+      reportTitle.textContent = I18N.t('reportTitlePlayer');
+    }
+    reportRank.textContent = I18N.t('reportRank', { rank: CFG.getRank(state.score).toUpperCase() });
+    repScore.textContent = state.score.toLocaleString(loc);
+    repWave.textContent = String(state.wave);
+    repKills.textContent = String(state.kills);
+    repCombo.textContent = `x${state.maxCombo}`;
+    reportSummary.textContent = I18N.t('reportSummary', {
+      dodges: state.rollDodges,
+      city: Math.round(state.cityIntegrity),
+      recon: state.killsByType.recon,
+      fighter: state.killsByType.fighter,
+      bomber: state.killsByType.bomber,
+      ace: state.killsByType.ace
+    });
   }
 
   function endMission(reason) {
     state.mode = 'gameover';
+    state.deathReason = reason;
     Audio.stopEngine();
     hud.classList.add('hidden');
     screenGameover.classList.remove('hidden');
@@ -670,22 +767,7 @@
       saveHighscore(state.highscore);
     }
 
-    if (reason === 'city') {
-      reportKicker.textContent = 'EINSATZBERICHT · VERTEIDIGUNG GEBROCHEN';
-      reportTitle.textContent = 'Belgrad & Zemun gefallen';
-    } else {
-      reportKicker.textContent = 'EINSATZBERICHT · FLUGBUCH BEŽANIJA';
-      reportTitle.textContent = 'Zmaj Fizir über Belgrad abgeschossen';
-    }
-    reportRank.textContent = `DIENSTGRAD: ${CFG.getRank(state.score).toUpperCase()}`;
-    repScore.textContent = state.score.toLocaleString('de-DE');
-    repWave.textContent = String(state.wave);
-    repKills.textContent = String(state.kills);
-    repCombo.textContent = `x${state.maxCombo}`;
-    reportSummary.textContent =
-      `Ausweichrollen: ${state.rollDodges} · Belgrad-Integrität: ${Math.round(state.cityIntegrity)}% · ` +
-      `Aufklärer: ${state.killsByType.recon} · Jäger: ${state.killsByType.fighter} · ` +
-      `Bomber: ${state.killsByType.bomber} · Asse: ${state.killsByType.ace}`;
+    renderGameOverText();
     reportRecordBadge.classList.toggle('hidden', !isNewRecord);
   }
 
@@ -710,13 +792,23 @@
       extra = true;
     }
     state.score += gained;
-    addFloatingText(e.pos, `+${gained}${mult > 1 ? ` (x${mult})` : ''}${extra ? ' · BELGRAD GERETTET!' : ''}`, '#ffe082', true);
+    addFloatingText(
+      e.pos,
+      `+${gained}${mult > 1 ? ` (x${mult})` : ''}${extra ? I18N.t('combat.floatCitySaved') : ''}`,
+      '#ffe082',
+      true
+    );
 
     if (extra) {
-      showRadio('„Bomber vor dem Ziel zerstört! Belgrad & Zemun sind geschützt!“', 3.6);
+      showRadio(I18N.t('combat.radioBomberKilled'), 3.6);
     } else if (e.type === 'ace') {
-      showRadio('„Phänomenal, Zmaj-01! Das feindliche Ass stürzt brennend in die Save!“', 4.5);
-      showAnnouncement('ASS BESIEGT', 'ROTER DOPPELDECKER ABGESCHOSSEN', `+${gained} Punkte für Belgrad!`, 2.3);
+      showRadio(I18N.t('combat.radioAceKilled'), 4.5);
+      showAnnouncement(
+        I18N.t('combat.radioAceTitle'),
+        I18N.t('combat.radioAceSub'),
+        I18N.t('combat.radioAcePts', { pts: gained }),
+        2.3
+      );
     }
 
     if (Math.random() < e.spec.dropChance && state.player) {
@@ -737,7 +829,6 @@
     state.damageFlash = Math.min(1, state.damageFlash + 0.88);
     Audio.playPlayerHit();
 
-    // Compute relative hit direction around cockpit gunsight!
     const M = Mat4.fromPose(p.pos, p.yaw, p.pitch, p.roll);
     const rel = Vec3.normalize(Vec3.sub(hitFromPos, p.pos));
     const rComp = Vec3.dot(rel, [M[0], M[1], M[2]]);
@@ -753,9 +844,9 @@
       state.deathTimer = 1.5;
       spawnExplosion3D(p.pos, true);
       Audio.playExplosion(true);
-      showRadio('„Zmaj-01 schwer getroffen! Flug abgebrochen.“', 3.0);
+      showRadio(I18N.t('combat.radioPlayerDown'), 3.0);
     } else if (p.hp < p.maxHp * 0.36 && Math.random() < 0.35) {
-      showRadio('„Starke Rauchentwicklung im Cockpit! Rumpf kritisch!“', 3.2);
+      showRadio(I18N.t('combat.radioHeavyDamage'), 3.2);
     }
   }
 
@@ -776,7 +867,6 @@
 
     const gunPos = Vec3.add(p.pos, Vec3.add(Vec3.scale(fwd, 3.2), Vec3.add(Vec3.scale(right, side * 0.26), Vec3.scale(up, 0.25))));
 
-    // Subtle generous auto-aim magnetism if an enemy plane is close to the cockpit gunsight!
     let aimDir = fwd;
     let bestDot = Math.cos(p.spec.aimAssistAngle);
     let targetEnemy = null;
@@ -794,7 +884,6 @@
     }
 
     if (targetEnemy) {
-      // Predict lead intercept point!
       const dist = Vec3.dist(targetEnemy.pos, gunPos);
       const tLead = dist / p.spec.bulletSpeed;
       const leadPt = Vec3.add(targetEnemy.pos, Vec3.scale(targetEnemy.vel, tLead * 0.92));
@@ -831,7 +920,6 @@
     if (p.invulnTimer > 0) p.invulnTimer -= dt;
     if (p.hitDirTimer > 0) p.hitDirTimer -= dt;
 
-    // Read controls
     let turnInput = 0; // -1 left, +1 right
     let pitchInput = 0; // +1 nose up, -1 nose down
     if (keys.has('KeyA') || keys.has('ArrowLeft')) turnInput -= 1;
@@ -841,7 +929,6 @@
     if (keys.has('KeyS') || keys.has('ArrowDown')) rawPitch -= 1;
     pitchInput = state.invertPitch ? -rawPitch : rawPitch;
 
-    // Optional Mouse Flight Stick mode
     if (state.controlMode === 'mouse' && mouse.active) {
       const nx = clamp((mouse.x - W * 0.5) / (W * 0.34), -1, 1);
       const ny = clamp((mouse.y - H * 0.5) / (H * 0.34), -1, 1);
@@ -857,7 +944,6 @@
     wantRollQueued = false;
     wantLoopQueued = false;
 
-    // --- 3D VERTICAL LOOPING (Full 360° loop-the-loop!) ---
     if (p.looping) {
       p.loopTimer -= dt;
       const total = spec.loopDuration;
@@ -885,7 +971,6 @@
       return;
     }
 
-    // --- 3D BARREL ROLL (360° corkscrew!) ---
     if (p.rolling) {
       p.rollTimer -= dt;
       p.rollProgress = clamp(1 - p.rollTimer / spec.rollDuration, 0, 1);
@@ -898,36 +983,28 @@
         p.roll = 0;
       }
     } else {
-      // --- STANDARD BIPLANE BANKED FLIGHT ---
-      // Steering left (turnInput < 0) -> positive roll (left wing down, banks left) -> yaw increases -> forward turns LEFT (-X)!
-      // Steering right (turnInput > 0) -> negative roll (right wing down, banks right) -> yaw decreases -> forward turns RIGHT (+X)!
+      // Steering left (turnInput < 0) -> positive roll (left wing down) -> yaw increases -> forward turns LEFT (-X)!
       const targetRoll = -turnInput * 0.96;
       p.roll += (targetRoll - p.roll) * Math.min(1, dt * 5.2);
-      // Coordinated bank-to-turn coupling (roll direction matches flight turn direction!)
       p.yaw = normAngle(p.yaw + Math.sin(p.roll) * spec.yawTurnFactor * dt);
 
-      // Pitch control (climb / dive) with gentle level stabilization when neutral
       if (Math.abs(pitchInput) > 0.05) {
         p.pitch += pitchInput * spec.pitchRate * dt * 0.92;
         p.pitch = clamp(p.pitch, -0.82, 0.82);
       } else {
-        // Gently level pitch toward horizon so flight stays joyful and controllable
         p.pitch += (0 - p.pitch) * Math.min(1, dt * 2.8);
       }
     }
 
-    // Energy speed physics: diving builds speed, climbing trims speed, banking adds slight drag
     const diveBoost = Math.max(0, -Math.sin(p.pitch)) * 16;
     const climbDrag = Math.max(0, Math.sin(p.pitch)) * 8;
     const bankDrag = Math.abs(Math.sin(p.roll)) * 4;
     const targetSpeed = clamp(spec.cruiseSpeed + diveBoost - climbDrag - bankDrag, spec.cruiseSpeed * 0.8, spec.maxSpeed);
     p.speed += (targetSpeed - p.speed) * Math.min(1, dt * 2.8);
 
-    // Move through 3D space!
     const fwd = GL.getForwardVec(p.yaw, p.pitch);
     p.pos = Vec3.add(p.pos, Vec3.scale(fwd, p.speed * dt));
 
-    // Soft airspace boundary around Belgrade & Zemun so you never get lost in empty void
     const distCenter = Math.hypot(p.pos[0], p.pos[2]);
     if (distCenter > CFG.WORLD.mapRadius) {
       const backYaw = Math.atan2(p.pos[0], p.pos[2]);
@@ -940,7 +1017,6 @@
       }
     }
 
-    // Altitude ceiling & gentle ground-proximity protection (never insta-crash on prototype!)
     const groundLimit = Math.max(CFG.WORLD.minAltitude, World3D.terrainHeight(p.pos[0], p.pos[2]) + 11);
     if (p.pos[1] < groundLimit) {
       p.pos[1] = groundLimit;
@@ -956,13 +1032,11 @@
     state.propSpin += dt * 28;
     const t = state.time * 0.22;
 
-    // Scenic 3D orbit framing Kalemegdan Fortress, Sava Bridge, Zemun Gardoš Tower & golden sky!
     const camR = 152;
     const camPos = [Math.cos(t) * camR, 56 + Math.sin(t * 1.4) * 10, Math.sin(t) * camR + 42];
     const lookAt = [4, 34, -42];
     const view = Mat4.lookAt(camPos, lookAt, [0, 1, 0]);
 
-    // Hero Zmaj Fizir FN banking gracefully right across the Belgrade sky!
     const mp = state.menuPlane;
     const pt = state.time * 0.5;
     mp.pos = [Math.cos(pt) * 58, 64 + Math.sin(pt * 2) * 7, -28 + Math.sin(pt) * 58];
@@ -986,7 +1060,6 @@
     const fwd = Vec3.normalize([-M[8], -M[9], -M[10]]);
 
     if (p.camMode === 'chase') {
-      // 3rd-person chase camera floating behind the complete 3D Zmaj Fizir FN biplane
       const camRoll = p.rolling || p.looping ? p.roll : p.roll * 0.38;
       const Mcam = Mat4.fromPose(p.pos, p.yaw, p.pitch, camRoll);
       const upCam = Vec3.normalize([Mcam[4], Mcam[5], Mcam[6]]);
@@ -995,8 +1068,6 @@
       return { view: Mat4.lookAt(eye, target, upCam), fov: 68 };
     }
 
-    // Authentic Cockpit Camera!
-    // Pilot eyes sit right inside the open cockpit looking through the windscreen & upper Doppeldecker wing!
     const eyeLocal = p.camMode === 'wide' ? [0, 0.72, -0.05] : [0, 0.56, 0.22];
     const eye = Vec3.add(
       p.pos,
@@ -1063,7 +1134,6 @@
       }
     }
 
-    // --- WAVE SPAWNING ---
     if (state.mode === 'playing') {
       if (state.waveCooldown > 0) {
         state.waveCooldown -= dt;
@@ -1074,8 +1144,8 @@
           const nextType = state.waveQueue.shift();
           const enemy = createEnemy3D(nextType, state.wave, p);
           state.enemies.push(enemy);
-          if (nextType === 'bomber') showRadio('„Achtung! Sturzkampfbomber über Belgrad gesichtet!“', 3.3);
-          else if (nextType === 'ace') showRadio('„Achtung Zmaj-01! Das feindliche Ass ist im Luftraum!“', 3.8);
+          if (nextType === 'bomber') showRadio(I18N.t('combat.radioBomberSpawn'), 3.3);
+          else if (nextType === 'ace') showRadio(I18N.t('combat.radioAceSpawn'), 3.8);
           state.spawnTimer = state.waveDef.spawnInterval * (0.85 + Math.random() * 0.3);
         }
       } else if (state.enemies.length === 0 && state.waveCooldown <= 0) {
@@ -1083,7 +1153,6 @@
       }
     }
 
-    // --- ENEMIES UPDATE & GUNSIGHT LOCK ---
     const playerFwd = GL.getForwardVec(p.yaw, p.pitch);
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
@@ -1092,7 +1161,6 @@
         state.enemies.splice(i, 1);
         continue;
       }
-      // Check if inside forward gunsight cone & compute 3D Lead Indicator point!
       const toE = Vec3.sub(e.pos, p.pos);
       const dist = Vec3.len(toE);
       const dot = Vec3.dot(playerFwd, Vec3.normalize(toE));
@@ -1101,7 +1169,6 @@
       e.leadPos = Vec3.add(e.pos, Vec3.scale(e.vel, tLead * 0.9));
     }
 
-    // --- 3D BULLETS & COLLISIONS ---
     for (let i = state.bullets.length - 1; i >= 0; i--) {
       const b = state.bullets[i];
       b.pos = Vec3.add(b.pos, Vec3.scale(b.vel, dt));
@@ -1150,7 +1217,7 @@
               state.rollDodges++;
               state.score += 60;
               state.dodgeFlash = 1.0;
-              addFloatingText(p.pos, 'AUSGEWICHEN! +60', '#f2cd77', false);
+              addFloatingText(p.pos, I18N.t('combat.floatDodge'), '#f2cd77', false);
               Audio.playDodge();
             }
           } else {
@@ -1160,7 +1227,6 @@
       }
     }
 
-    // --- 3D ENEMY BOMBS vs BELGRADE & ZEMUN ---
     for (let i = state.bombs.length - 1; i >= 0; i--) {
       const bomb = state.bombs[i];
       bomb.vel[1] -= 58 * dt;
@@ -1172,8 +1238,8 @@
         Audio.playExplosion(true);
         if (state.mode === 'playing') {
           state.cityIntegrity = Math.max(0, state.cityIntegrity - CFG.WORLD.bombCityDamage);
-          addFloatingText([bomb.pos[0], gY + 12, bomb.pos[2]], `BOMBENTREFFER! -${CFG.WORLD.bombCityDamage}%`, '#ff6b5a', true);
-          showRadio('„Bombentreffer in Belgrad/Zemun! Verteidigung sinkt — Bomber abschießen!“', 3.8);
+          addFloatingText([bomb.pos[0], gY + 12, bomb.pos[2]], I18N.t('combat.floatBombHit', { dmg: CFG.WORLD.bombCityDamage }), '#ff6b5a', true);
+          showRadio(I18N.t('combat.radioBombImpact'), 3.8);
           if (state.cityIntegrity <= 0) {
             state.deathReason = 'city';
             p.isDead = true;
@@ -1185,7 +1251,6 @@
       }
     }
 
-    // --- 3D SUPPLY PARACHUTES ---
     for (let i = state.pickups.length - 1; i >= 0; i--) {
       const pk = state.pickups[i];
       pk.phase += dt * 2.2;
@@ -1205,23 +1270,22 @@
         if (pk.type === 'repair') {
           const h = Math.min(p.maxHp - p.hp, 38);
           p.hp += h;
-          addFloatingText(p.pos, `+${Math.round(h)} REPARATUR`, '#7ae59e', true);
-          showRadio('„Feldreparatur geborgen! Rumpf wieder einsatzbereit.“', 2.8);
+          addFloatingText(p.pos, I18N.t('combat.floatRepair', { hp: Math.round(h) }), '#7ae59e', true);
+          showRadio(I18N.t('combat.radioRepair'), 2.8);
         } else if (pk.type === 'overdrive') {
           p.overdriveTimer = p.spec.firepowerDuration;
-          addFloatingText(p.pos, 'MG-ÜBERLADUNG!', '#ffe082', true);
-          showRadio('„Kühlwasser & Munition geborgen — Schnellfeuer aktiv!“', 2.8);
+          addFloatingText(p.pos, I18N.t('combat.floatOverdrive'), '#ffe082', true);
+          showRadio(I18N.t('combat.radioOverdrive'), 2.8);
         } else {
           const r = Math.min(100 - state.cityIntegrity, 18);
           state.cityIntegrity += r;
           state.score += 120;
-          addFloatingText(p.pos, `BELGRAD-SCHUTZ +${Math.round(r)}%`, '#7bc0f2', true);
-          showRadio('„Flak-Unterstützung Bežanija aktiv — Belgrad verteidigt!“', 2.8);
+          addFloatingText(p.pos, I18N.t('combat.floatCityProtect', { pct: Math.round(r) }), '#7bc0f2', true);
+          showRadio(I18N.t('combat.radioCitySave'), 2.8);
         }
       }
     }
 
-    // --- PARTICLES & FLOATING TEXT ---
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const pt = state.particles[i];
       pt.life -= dt;
@@ -1243,6 +1307,7 @@
   function updateHUD() {
     const p = state.player;
     if (!p) return;
+    const loc = I18N.getLocale();
     const hpPct = clamp((p.hp / p.maxHp) * 100, 0, 100);
     hudHpBar.style.width = `${hpPct}%`;
     hudHpBar.className = 'meter-fill meter-hp' + (hpPct < 33 ? ' danger' : hpPct < 66 ? ' warn' : '');
@@ -1258,7 +1323,7 @@
     hudLoopBadge.classList.toggle('ready', p.loopCooldown <= 0 && !p.looping);
     hudLoopCd.style.width = `${clamp((1 - p.loopCooldown / p.spec.loopCooldown) * 100, 0, 100)}%`;
 
-    hudScore.textContent = state.score.toLocaleString('de-DE');
+    hudScore.textContent = state.score.toLocaleString(loc);
     const mult = Math.min(CFG.WORLD.maxComboMult, state.comboCount);
     if (mult >= 2 && state.comboTimer > 0) {
       hudComboWrap.classList.remove('hidden');
@@ -1270,7 +1335,7 @@
     const boss = state.enemies.find((e) => e.spec.isBoss && !e.isDead && e.hp > 0);
     if (boss) {
       hudBossWrap.classList.remove('hidden');
-      hudBossName.textContent = 'ROTER DOPPELDECKER · FEINDLICHES ASS';
+      hudBossName.textContent = I18N.t('hudBossName');
       hudBossBar.style.width = `${clamp((boss.hp / boss.maxHp) * 100, 0, 100)}%`;
     } else {
       hudBossWrap.classList.add('hidden');
@@ -1288,7 +1353,6 @@
 
     const world = state.world;
 
-    // 1. 3D Sky Dome & Glowing Balkan Sun centered around camera
     const camPosApprox = state.mode === 'menu'
       ? [Math.cos(state.time * 0.24) * 148, 72 + Math.sin(state.time * 0.24 * 1.4) * 14, Math.sin(state.time * 0.24) * 148]
       : (state.player ? state.player.pos : [0, 74, 120]);
@@ -1298,27 +1362,22 @@
     const sunPos = [camPosApprox[0] + 430, camPosApprox[1] + 340, camPosApprox[2] - 520];
     renderer.drawMesh(world.sun, Mat4.translation(sunPos[0], sunPos[1], sunPos[2]), { emissive: 1.0 });
 
-    // 2. 3D Terrain, Sava & Danube Rivers, Belgrade Fortress, Zemun Gardoš & Bežanija Airfield!
     const ident = Mat4.identity();
     renderer.drawMesh(world.terrain, ident);
     renderer.drawMesh(world.river, ident, { emissive: 0.12 });
     renderer.drawMesh(world.landmarks, ident);
-    // Hangar painted signboard "ЖMAЈ · ZEMUN"
     renderer.drawMesh(world.fx.hangarSign, Mat4.translation(72, 2, 86), { tex: world.fx.signTex, emissive: 0.22 });
 
-    // 3. Drifting 3D Puffy Cumulus Clouds over Serbia
     for (const c of world.clouds) {
       const cx = ((c.pos[0] + state.time * c.driftX + 500) % 1000 + 1000) % 1000 - 500;
       const m = Mat4.fromPose([cx, c.pos[1], c.pos[2]], 0, 0, 0, c.scale, c.scale * 0.78, c.scale);
       renderer.drawMesh(world.cloudMesh, m, { emissive: 0.78, alpha: 0.9, tint: [1.0, 0.98, 0.94] });
     }
 
-    // 4. Menu Hero Biplane OR Active Player Zmaj Fizir FN (Cockpit / Chase!)
     if (state.mode === 'menu') {
       const mp = state.menuPlane;
       const pm = Mat4.fromPose(mp.pos, mp.yaw, mp.pitch, mp.roll);
       renderer.drawMesh(world.playerMeshes.exterior, pm);
-      // Spinning prop on menu hero plane
       const propM = Mat4.multiply(pm, Mat4.translation(0, -0.06, -3.48));
       renderer.drawMesh(world.playerMeshes.propDisc, Mat4.multiply(propM, Mat4.rotZ(state.propSpin)), { emissive: 0.2 });
     } else if (state.player && (!state.player.isDead || state.mode === 'dying')) {
@@ -1332,19 +1391,16 @@
         renderer.drawMesh(meshes.propBlade, Mat4.multiply(propM, Mat4.rotZ(state.propSpin)));
         renderer.drawMesh(meshes.propDisc, Mat4.multiply(propM, Mat4.rotZ(state.propSpin)), { emissive: 0.18 });
       } else {
-        // COCKPIT VIEW! Render authentic 3D Zmaj Fizir FN interior cockpit, upper wing, struts, MGs & prop!
-        renderer.setFogDensity(0.0); // Zero fog on near-cockpit parts
+        renderer.setFogDensity(0.0);
         renderer.drawMesh(meshes.cockpit, pm);
         const propM = Mat4.multiply(pm, Mat4.translation(0, -0.08, -3.32));
         renderer.drawMesh(meshes.propBlade, Mat4.multiply(propM, Mat4.rotZ(state.propSpin)));
         renderer.drawMesh(meshes.propDisc, Mat4.multiply(propM, Mat4.rotZ(state.propSpin)), { emissive: 0.16 });
 
-        // Visible animated control stick (Knüppel) between pilot's knees!
         const stickBase = Mat4.multiply(pm, Mat4.translation(0, -0.52, -0.58));
         const stickM = Mat4.multiply(stickBase, Mat4.multiply(Mat4.rotZ(-p.stickX * 0.35), Mat4.rotX(p.stickY * 0.3)));
         renderer.drawMesh(meshes.stick, stickM);
 
-        // 3D Muzzle flashes from twin Darne machine guns right in front of the windscreen!
         if (p.muzzleFlashL > 0 || p.muzzleFlashR > 0) {
           if (p.muzzleFlashL > 0) {
             renderer.drawMesh(meshes.muzzle, Mat4.multiply(pm, Mat4.translation(-0.24, 0.25, -2.58)), { emissive: 1.0 });
@@ -1357,7 +1413,6 @@
       }
     }
 
-    // 5. 3D Enemy Aircraft
     for (const e of state.enemies) {
       const sm = e.spec.scale;
       const em = Mat4.fromPose(e.pos, e.yaw, e.pitch, e.roll, sm, sm, sm);
@@ -1365,7 +1420,6 @@
       renderer.drawMesh(world.enemyMeshes[e.type], em, { emissive: flash });
     }
 
-    // 6. 3D Tracers, Bombs, Supply Parachutes & Explosions/Smoke
     for (const b of state.bullets) {
       const dir = Vec3.normalize(b.vel);
       const yaw = Math.atan2(-dir[0], -dir[2]);
@@ -1390,11 +1444,9 @@
       const a = ratio * pt.alpha;
       const s = pt.size;
       const pm = Mat4.translation(pt.pos[0], pt.pos[1], pt.pos[2]);
-      // Tint via temporary simple draw — use color baked? Our puff mesh is white, let's scale/emissive
       renderer.drawMesh(world.fx.puff, Mat4.multiply(pm, Mat4.scaling(s, s, s)), { emissive: pt.emissive, alpha: a * 0.85, tint: pt.color });
     }
 
-    // 7. Draw crisp 2D Cockpit Instruments, Gunsight, 3D Target Brackets & Radar on #hud-canvas
     Hud3D.drawAll(hudCtx, W, H, state);
   }
 
@@ -1487,6 +1539,23 @@
 
   glCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // Language switch buttons (Menu & Pause)
+  document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      Audio.ensureContext();
+      Audio.playUiClick();
+      I18N.setLang(btn.getAttribute('data-lang-btn'));
+    });
+  });
+
+  I18N.onChange((newLang) => {
+    state.lang = newLang;
+    if (state.waveDef) {
+      state.waveDef = CFG.getWaveDef(state.wave);
+    }
+    refreshLanguageUI();
+  });
+
   btnStart.addEventListener('click', () => { Audio.playUiClick(); startNewGame(); });
   btnControlMode.addEventListener('click', () => {
     Audio.ensureContext(); Audio.playUiClick();
@@ -1498,8 +1567,7 @@
   btnInvertPitch.addEventListener('click', () => {
     Audio.ensureContext(); Audio.playUiClick();
     state.invertPitch = !state.invertPitch;
-    btnInvertPitch.textContent = state.invertPitch ? 'Hochziehen: Invertiert' : 'Hochziehen: Normal';
-    btnInvertPitch.classList.toggle('active', state.invertPitch);
+    updatePitchButton();
   });
   btnCam.addEventListener('click', () => { Audio.playUiClick(); cycleCameraMode(); });
   btnMute.addEventListener('click', () => { Audio.setMuted(!Audio.isMuted()); updateSoundButtons(); });
@@ -1511,13 +1579,10 @@
   btnRestart.addEventListener('click', () => { Audio.playUiClick(); startNewGame(); });
   btnGameoverMenu.addEventListener('click', () => { Audio.playUiClick(); returnToMenu(); });
 
-  // Expose debug handle for automated browser tests
   window.__ZMAJ3D_GAME__ = state;
 
-  // Init Hangar
-  renderAircraftCards();
-  updateSoundButtons();
-  updateViewLabels();
-  setControlMode('keyboard');
+  // Init Hangar in default language (Serbian!)
+  I18N.applyDom(document);
+  refreshLanguageUI();
   requestAnimationFrame(frame);
 })();

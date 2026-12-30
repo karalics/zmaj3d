@@ -1,13 +1,13 @@
 window.ZMAJ3D_CONFIG = (() => {
+  const I18N = window.Zmaj3DI18N;
+
   const AIRCRAFT = [
     {
       id: 'fizir-fn',
       name: 'Zmaj Fizir FN',
       code: 'ZMAJ-01',
-      tag: 'Ausgewogen',
-      desc: 'Serbischer Standard-Doppeldecker aus Zemun. Ausgewogene Cockpit-Rundsicht, präzise Darne-MGs und agile Kurven.',
       maxHp: 115,
-      cruiseSpeed: 52,     // m/s (~187 km/h arcade-balanced dogfight speed!)
+      cruiseSpeed: 52,
       maxSpeed: 74,
       pitchRate: 1.55,
       rollRate: 2.65,
@@ -30,8 +30,6 @@ window.ZMAJ3D_CONFIG = (() => {
       id: 'fizir-light',
       name: 'Zmaj Fizir FN-L',
       code: 'ZMAJ-02',
-      tag: 'Leichtjäger',
-      desc: 'Leichter Abfangjäger für das 6. Jagdregiment. Blitzschnelle 3D-Rolle und engster Kurvenradius.',
       maxHp: 92,
       cruiseSpeed: 60,
       maxSpeed: 84,
@@ -56,8 +54,6 @@ window.ZMAJ3D_CONFIG = (() => {
       id: 'fizir-heavy',
       name: 'Zmaj Fizir FN-O',
       code: 'ZMAJ-04',
-      tag: 'Gepanzert',
-      desc: 'Verstahltes Gerüst & doppelte MG-Durchschlagskraft. Robust im Frontalangriff gegen Bomber.',
       maxHp: 150,
       cruiseSpeed: 47,
       maxSpeed: 67,
@@ -83,8 +79,6 @@ window.ZMAJ3D_CONFIG = (() => {
   const ENEMY_TYPES = {
     recon: {
       id: 'recon',
-      name: 'Aufklärer (He-46)',
-      shortName: 'Aufklärer',
       maxHp: 48,
       speed: 39,
       turnRate: 1.25,
@@ -97,12 +91,12 @@ window.ZMAJ3D_CONFIG = (() => {
       color: [0.38, 0.43, 0.33],
       accent: [0.24, 0.28, 0.22],
       scale: 1.05,
-      dropChance: 0.32
+      dropChance: 0.32,
+      get name() { return I18N.t('enemies.recon.name'); },
+      get shortName() { return I18N.t('enemies.recon.shortName'); }
     },
     fighter: {
       id: 'fighter',
-      name: 'Jagdflieger (CR.32)',
-      shortName: 'Jäger',
       maxHp: 78,
       speed: 48,
       turnRate: 1.58,
@@ -115,12 +109,12 @@ window.ZMAJ3D_CONFIG = (() => {
       color: [0.44, 0.22, 0.22],
       accent: [0.78, 0.16, 0.18],
       scale: 1.1,
-      dropChance: 0.36
+      dropChance: 0.36,
+      get name() { return I18N.t('enemies.fighter.name'); },
+      get shortName() { return I18N.t('enemies.fighter.shortName'); }
     },
     bomber: {
       id: 'bomber',
-      name: 'Sturzkampfbomber (Ju-87)',
-      shortName: 'Bomber',
       maxHp: 160,
       speed: 33,
       turnRate: 0.95,
@@ -133,12 +127,12 @@ window.ZMAJ3D_CONFIG = (() => {
       color: [0.24, 0.3, 0.24],
       accent: [0.78, 0.6, 0.22],
       scale: 1.42,
-      dropChance: 0.9
+      dropChance: 0.9,
+      get name() { return I18N.t('enemies.bomber.name'); },
+      get shortName() { return I18N.t('enemies.bomber.shortName'); }
     },
     ace: {
       id: 'ace',
-      name: 'Feindliches Ass (Roter Doppeldecker)',
-      shortName: 'ASS',
       maxHp: 260,
       speed: 57,
       turnRate: 1.92,
@@ -152,48 +146,33 @@ window.ZMAJ3D_CONFIG = (() => {
       accent: [0.12, 0.13, 0.16],
       scale: 1.24,
       isBoss: true,
-      dropChance: 1.0
+      dropChance: 1.0,
+      get name() { return I18N.t('enemies.ace.name'); },
+      get shortName() { return I18N.t('enemies.ace.shortName'); }
     }
   };
 
-  const WAVE_DEFS = [
-    {
-      wave: 1,
-      title: 'Aufklärung an der Save',
-      subtitle: 'Feindliche Aufklärer über Belgrad abfangen',
-      radio: '„Zmaj-01, hier Bodenstation Bežanija! Feindliche Aufklärer über der Save — Sichtkontakt herstellen!“',
-      spawns: ['recon', 'recon', 'recon'],
-      spawnInterval: 2.2
-    },
-    {
-      wave: 2,
-      title: 'Alarm über Kalemegdan',
-      subtitle: 'Feindjäger kreuzen über der Festung Belgrad',
-      radio: '„Achtung im Cockpit, Zmaj-01! Feindjäger im Anflug auf Kalemegdan!“',
-      spawns: ['fighter', 'recon', 'fighter', 'fighter'],
-      spawnInterval: 2.0
-    },
-    {
-      wave: 3,
-      title: 'Bomber über Zemun',
-      subtitle: 'Sturzkampfbomber über der Donau rechtzeitig abfangen!',
-      radio: '„Dringend! Feindliche Sturzkampfbomber im Anflug auf Zemun & Bežanija — abschießen!“',
-      spawns: ['bomber', 'fighter', 'bomber', 'recon'],
-      spawnInterval: 2.4
-    },
-    {
-      wave: 4,
-      title: 'Duell über der Donau',
-      subtitle: 'Das feindliche Ass fordert deinen Zmaj Fizir FN heraus',
-      radio: '„Funkspruch Bežanija: Feindliches Ass im Luftraum! Zeig ihm serbische Doppeldecker-Kunst!“',
-      spawns: ['ace', 'fighter', 'recon'],
-      spawnInterval: 2.2
-    }
+  const BASE_WAVES = [
+    { wave: 1, spawns: ['recon', 'recon', 'recon'], spawnInterval: 2.2 },
+    { wave: 2, spawns: ['fighter', 'recon', 'fighter', 'fighter'], spawnInterval: 2.0 },
+    { wave: 3, spawns: ['bomber', 'fighter', 'bomber', 'recon'], spawnInterval: 2.4 },
+    { wave: 4, spawns: ['ace', 'fighter', 'recon'], spawnInterval: 2.2 }
   ];
 
   function getWaveDef(waveNumber) {
-    if (waveNumber <= WAVE_DEFS.length) return WAVE_DEFS[waveNumber - 1];
-    const cycle = waveNumber - WAVE_DEFS.length;
+    if (waveNumber <= BASE_WAVES.length) {
+      const b = BASE_WAVES[waveNumber - 1];
+      const loc = I18N.t(`waves.${waveNumber}`);
+      return {
+        wave: b.wave,
+        title: loc.title,
+        subtitle: loc.subtitle,
+        radio: loc.radio,
+        spawns: b.spawns.slice(),
+        spawnInterval: b.spawnInterval
+      };
+    }
+    const cycle = waveNumber - BASE_WAVES.length;
     const hasAce = waveNumber % 3 === 1;
     const spawns = ['fighter'];
     if (cycle >= 2) spawns.push('bomber');
@@ -202,35 +181,33 @@ window.ZMAJ3D_CONFIG = (() => {
     else spawns.push('fighter');
     spawns.push(waveNumber % 2 === 0 ? 'bomber' : 'recon');
     if (cycle >= 3) spawns.push('fighter');
+
+    const loc = I18N.t(hasAce ? 'waves.endlessAce' : 'waves.endlessNormal', { n: waveNumber });
     return {
       wave: waveNumber,
-      title: hasAce ? 'Großangriff auf Belgrad' : `Luftsicherung Welle ${waveNumber}`,
-      subtitle: hasAce
-        ? 'Feindliches Ass eskortiert Bomber über Save & Donau'
-        : 'Feindjäger durchbrechen die Donau-Luftlinie',
-      radio: hasAce
-        ? '„Alarmstufe Rot! Feindliches Ass und Bomber über dem Zusammenfluss!“'
-        : `„Feindwelle ${waveNumber} nähert sich Belgrad — halten Sie den Himmel frei!“`,
+      title: loc.title,
+      subtitle: loc.subtitle,
+      radio: loc.radio,
       spawns,
       spawnInterval: Math.max(1.5, 2.2 - cycle * 0.1)
     };
   }
 
-  const RANKS = [
-    { minScore: 0, title: 'Flugkadett' },
-    { minScore: 700, title: 'Unterleutnant' },
-    { minScore: 1700, title: 'Oberleutnant' },
-    { minScore: 3100, title: 'Hauptmann der Luftwaffe' },
-    { minScore: 5200, title: 'Ass von Zemun' },
-    { minScore: 8000, title: 'Held von Belgrad' }
+  const RANK_THRESHOLDS = [
+    { minScore: 0, key: 'ranks.cadet' },
+    { minScore: 700, key: 'ranks.subLt' },
+    { minScore: 1700, key: 'ranks.lt' },
+    { minScore: 3100, key: 'ranks.capt' },
+    { minScore: 5200, key: 'ranks.ace' },
+    { minScore: 8000, key: 'ranks.hero' }
   ];
 
   function getRank(score) {
-    let rank = RANKS[0].title;
-    for (const r of RANKS) {
-      if (score >= r.minScore) rank = r.title;
+    let key = RANK_THRESHOLDS[0].key;
+    for (const r of RANK_THRESHOLDS) {
+      if (score >= r.minScore) key = r.key;
     }
-    return rank;
+    return I18N.t(key);
   }
 
   const WORLD = {
@@ -246,9 +223,7 @@ window.ZMAJ3D_CONFIG = (() => {
   return {
     AIRCRAFT,
     ENEMY_TYPES,
-    WAVE_DEFS,
     getWaveDef,
-    RANKS,
     getRank,
     WORLD
   };
